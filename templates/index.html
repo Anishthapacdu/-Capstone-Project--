@@ -1,0 +1,463 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Smart Home{% endblock %}
+{% set active_page = 'dashboard' %}
+{% block content %}
+<h2 class="mt-4">Smart Home Dashboard</h2>
+
+<!-- Summary Cards -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card text-white bg-primary">
+            <div class="card-body">
+                <h5 class="card-title">Total Simulations</h5>
+                <h2 id="total-simulations">0</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-success">
+            <div class="card-body">
+                <h5 class="card-title">Total Energy Saved</h5>
+                <h2 id="total-energy-saved">0 kW</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-info">
+            <div class="card-body">
+                <h5 class="card-title">Avg Efficiency</h5>
+                <h2 id="avg-efficiency">0%</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-white bg-warning">
+            <div class="card-body">
+                <h5 class="card-title">Total Devices</h5>
+                <h2 id="total-devices-count">0</h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">Energy Analytics (All Simulations)</div>
+            <div class="card-body">
+                <canvas id="energyChart" width="400" height="200"></canvas>
+                <div id="energy-summary" class="mt-3"></div>
+            </div>
+        </div>
+        <div class="card mb-4">
+            <div class="card-header">Device Energy Distribution</div>
+            <div class="card-body">
+                <canvas id="devicePieChart" width="400" height="200"></canvas>
+                <div id="device-usage-summary" class="mt-3"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card mb-4">
+            <div class="card-header">Energy Saved vs Consumed</div>
+            <div class="card-body">
+                <canvas id="energySavedConsumedChart" width="400" height="200"></canvas>
+                <div id="saved-consumed-summary" class="mt-3"></div>
+            </div>
+        </div>
+        <div class="card mb-4">
+            <div class="card-header">Simulation Statistics</div>
+            <div class="card-body">
+                <div id="simulation-stats"></div>
+            </div>
+        </div>
+        <div class="card mb-4">
+            <div class="card-header">Recent Simulations</div>
+            <div class="card-body">
+                <div id="recent-simulations-list"></div>
+                <a href="/simulations" class="btn btn-outline-primary mt-3">View All Simulations</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let dashboardCharts = {};
+
+// Fetch and show analytics from saved simulation data
+function fetchDashboardAnalytics() {
+    fetch('/api/simulations').then(r => r.json()).then(sims => {
+        if (sims.length === 0) {
+            showNoDataMessage();
+            return;
+        }
+        
+        // Calculate aggregate statistics
+        let totalEnergySaved = 0;
+        let totalEnergyConsumed = 0;
+        let totalEfficiency = 0;
+        let totalSimulations = sims.length;
+        let allEnergyHistory = [];
+        let deviceEnergyMap = {};
+        let recentSims = [];
+        
+        sims.forEach(sim => {
+            // Energy saved and consumed
+            const energySaved = sim.total_energy_saved || 0;
+            const energyHistory = sim.energy_history || [];
+            const energyConsumed = energyHistory.reduce((sum, val) => sum + val, 0);
+            
+            totalEnergySaved += energySaved;
+            totalEnergyConsumed += energyConsumed;
+            totalEfficiency += sim.efficiency_percentage || 0;
+            
+            // Combine energy histories
+            allEnergyHistory = allEnergyHistory.concat(energyHistory);
+            
+            // Device energy mapping
+            const deviceMap = sim.device_name_energy_map || {};
+            Object.keys(deviceMap).forEach(deviceName => {
+                deviceEnergyMap[deviceName] = (deviceEnergyMap[deviceName] || 0) + deviceMap[deviceName];
+            });
+            
+            // Recent simulations
+            recentSims.push({
+                id: sim.id,
+                date: sim.date,
+                energySaved: energySaved,
+                efficiency: sim.efficiency_percentage || 0,
+                devices: (sim.devices || []).length
+            });
+        });
+        
+        // Sort recent simulations by date (descending)
+        recentSims.sort((a, b) => b.date.toString().localeCompare(a.date.toString()));
+        
+        // Update summary cards
+        document.getElementById('total-simulations').textContent = totalSimulations;
+        document.getElementById('total-energy-saved').textContent = totalEnergySaved.toFixed(2) + ' kW';
+        document.getElementById('avg-efficiency').textContent = (totalEfficiency / totalSimulations).toFixed(2) + '%';
+        
+        // Update total devices count
+        fetch('/api/devices').then(r => r.json()).then(devices => {
+            document.getElementById('total-devices-count').textContent = devices.length;
+        });
+        
+        // Energy history chart
+        createEnergyChart(allEnergyHistory, totalEnergyConsumed);
+        
+        // Device energy pie chart
+        createDeviceEnergyPieChart(deviceEnergyMap);
+        
+        // Energy saved vs consumed chart
+        createEnergySavedConsumedChart(totalEnergySaved, totalEnergyConsumed);
+        
+        // Display simulation statistics
+        displaySimulationStats(sims, totalEnergySaved, totalEnergyConsumed);
+        
+        // Display recent simulations
+        displayRecentSimulations(recentSims.slice(0, 5));
+    });
+}
+
+function createEnergyChart(energyHistory, totalEnergy) {
+    if (dashboardCharts.energy) {
+        dashboardCharts.energy.destroy();
+    }
+    
+    const ctx = document.getElementById('energyChart').getContext('2d');
+    
+    // Group data by simulation if too many points
+    let displayData = energyHistory;
+    let displayLabels = energyHistory.map((_, i) => i + 1);
+    
+    if (energyHistory.length > 100) {
+        // Aggregate data by chunks for better visualization
+        const chunkSize = Math.ceil(energyHistory.length / 50);
+        displayData = [];
+        displayLabels = [];
+        
+        for (let i = 0; i < energyHistory.length; i += chunkSize) {
+            const chunk = energyHistory.slice(i, i + chunkSize);
+            const avg = chunk.reduce((sum, val) => sum + val, 0) / chunk.length;
+            displayData.push(avg.toFixed(2));
+            displayLabels.push(`${i + 1}-${Math.min(i + chunkSize, energyHistory.length)}`);
+        }
+    }
+    
+    dashboardCharts.energy = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: displayLabels,
+            datasets: [{
+                label: 'Energy Consumption (kW)',
+                data: displayData,
+                borderColor: 'rgba(54, 162, 235, 1)',
+                backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: { 
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Energy Consumption Across All Simulations'
+                }
+            }
+        }
+    });
+    
+    document.getElementById('energy-summary').innerHTML = `
+        <strong>Total Energy Points:</strong> ${energyHistory.length}<br>
+        <strong>Total Energy Consumed:</strong> ${totalEnergy.toFixed(2)} kW<br>
+        <strong>Average per Step:</strong> ${(totalEnergy / energyHistory.length).toFixed(2)} kW
+    `;
+}
+
+function createDeviceEnergyPieChart(deviceEnergyMap) {
+    if (dashboardCharts.devicePie) {
+        dashboardCharts.devicePie.destroy();
+    }
+    
+    const pieCtx = document.getElementById('devicePieChart').getContext('2d');
+    const labels = Object.keys(deviceEnergyMap);
+    const dataValues = Object.values(deviceEnergyMap);
+    const colors = generateColors(labels.length);
+    
+    dashboardCharts.devicePie = new Chart(pieCtx, {
+        type: 'pie',
+        data: {
+            labels: labels,
+            datasets: [{
+                data: dataValues,
+                backgroundColor: colors,
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Total Energy Consumption by Device'
+                },
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+    
+    // Summary of top devices
+    const sortedDevices = Object.entries(deviceEnergyMap)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5);
+    
+    let summaryHtml = '<strong>Top 5 Energy Consumers:</strong><ul class="mt-2">';
+    sortedDevices.forEach(([device, energy]) => {
+        summaryHtml += `<li>${device}: ${energy.toFixed(2)} kW</li>`;
+    });
+    summaryHtml += '</ul>';
+    
+    document.getElementById('device-usage-summary').innerHTML = summaryHtml;
+}
+
+function createEnergySavedConsumedChart(totalSaved, totalConsumed) {
+    if (dashboardCharts.savedConsumed) {
+        dashboardCharts.savedConsumed.destroy();
+    }
+    
+    const ctx = document.getElementById('energySavedConsumedChart').getContext('2d');
+    
+    dashboardCharts.savedConsumed = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Energy Saved', 'Energy Consumed'],
+            datasets: [{
+                label: 'Energy (kW)',
+                data: [totalSaved, totalConsumed],
+                backgroundColor: [
+                    'rgba(75, 192, 192, 0.8)',
+                    'rgba(255, 99, 132, 0.8)'
+                ],
+                borderColor: [
+                    'rgba(75, 192, 192, 1)',
+                    'rgba(255, 99, 132, 1)'
+                ],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Energy (kW)'
+                    }
+                }
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Total Energy Saved vs Consumed'
+                }
+            }
+        }
+    });
+    
+    const totalEnergy = totalSaved + totalConsumed;
+    const savedPercentage = ((totalSaved / totalEnergy) * 100).toFixed(2);
+    const consumedPercentage = ((totalConsumed / totalEnergy) * 100).toFixed(2);
+    
+    document.getElementById('saved-consumed-summary').innerHTML = `
+        <div class="row">
+            <div class="col-6 text-center">
+                <h5 class="text-success">${totalSaved.toFixed(2)} kW</h5>
+                <small>Saved (${savedPercentage}%)</small>
+            </div>
+            <div class="col-6 text-center">
+                <h5 class="text-danger">${totalConsumed.toFixed(2)} kW</h5>
+                <small>Consumed (${consumedPercentage}%)</small>
+            </div>
+        </div>
+    `;
+}
+
+function displaySimulationStats(sims, totalSaved, totalConsumed) {
+    let totalSteps = 0;
+    let totalPeakEvents = 0;
+    let totalSwitchingEvents = 0;
+    
+    sims.forEach(sim => {
+        totalSteps += (sim.energy_history || []).length;
+        totalPeakEvents += sim.peak_usage_count || 0;
+        totalSwitchingEvents += (sim.switching_events || []).length;
+    });
+    
+    const avgStepsPerSim = (totalSteps / sims.length).toFixed(0);
+    const avgPeakEventsPerSim = (totalPeakEvents / sims.length).toFixed(1);
+    
+    document.getElementById('simulation-stats').innerHTML = `
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <div class="card bg-light">
+                    <div class="card-body text-center">
+                        <h4>${totalSteps}</h4>
+                        <small>Total Simulation Steps</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <div class="card bg-light">
+                    <div class="card-body text-center">
+                        <h4>${avgStepsPerSim}</h4>
+                        <small>Avg Steps per Simulation</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <div class="card bg-light">
+                    <div class="card-body text-center">
+                        <h4>${totalPeakEvents}</h4>
+                        <small>Total Peak Events</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 mb-3">
+                <div class="card bg-light">
+                    <div class="card-body text-center">
+                        <h4>${totalSwitchingEvents}</h4>
+                        <small>Smart Switching Events</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function displayRecentSimulations(recentSims) {
+    let html = '<div class="list-group">';
+    
+    recentSims.forEach(sim => {
+        const formattedDate = formatSimulationDate(sim.date);
+        html += `
+            <a href="/simulations" class="list-group-item list-group-item-action">
+                <div class="d-flex w-100 justify-content-between">
+                    <h6 class="mb-1">Simulation #${sim.id}</h6>
+                    <small>${formattedDate}</small>
+                </div>
+                <p class="mb-1">
+                    <span class="badge bg-success">${sim.energySaved} kW Saved</span>
+                    <span class="badge bg-info">${sim.efficiency}% Efficiency</span>
+                    <span class="badge bg-secondary">${sim.devices} Devices</span>
+                </p>
+            </a>
+        `;
+    });
+    
+    html += '</div>';
+    
+    if (recentSims.length === 0) {
+        html = '<p class="text-muted">No simulations saved yet.</p>';
+    }
+    
+    document.getElementById('recent-simulations-list').innerHTML = html;
+}
+
+function formatSimulationDate(dateStr) {
+    if (!dateStr) return 'Unknown';
+    const str = dateStr.toString();
+    if (str.length >= 8) {
+        const year = str.substring(0, 4);
+        const month = str.substring(4, 6);
+        const day = str.substring(6, 8);
+        const hour = str.length >= 10 ? str.substring(8, 10) : '00';
+        const minute = str.length >= 12 ? str.substring(10, 12) : '00';
+        return `${year}/${month}/${day} ${hour}:${minute}`;
+    }
+    return dateStr;
+}
+
+function generateColors(count) {
+    const colors = [
+        'rgba(255, 99, 132, 0.8)',
+        'rgba(54, 162, 235, 0.8)',
+        'rgba(255, 206, 86, 0.8)',
+        'rgba(75, 192, 192, 0.8)',
+        'rgba(153, 102, 255, 0.8)',
+        'rgba(255, 159, 64, 0.8)',
+        'rgba(199, 199, 199, 0.8)',
+        'rgba(83, 102, 255, 0.8)',
+        'rgba(46, 204, 113, 0.8)',
+        'rgba(52, 152, 219, 0.8)'
+    ];
+    
+    const result = [];
+    for (let i = 0; i < count; i++) {
+        result.push(colors[i % colors.length]);
+    }
+    return result;
+}
+
+function showNoDataMessage() {
+    document.getElementById('total-simulations').textContent = '0';
+    document.getElementById('total-energy-saved').textContent = '0 kW';
+    document.getElementById('avg-efficiency').textContent = '0%';
+    document.getElementById('total-devices-count').textContent = '0';
+    
+    document.getElementById('energy-summary').innerHTML = '<p class="text-muted">No simulation data available. Run some simulations to see analytics!</p>';
+    document.getElementById('device-usage-summary').innerHTML = '<p class="text-muted">No device data available.</p>';
+    document.getElementById('saved-consumed-summary').innerHTML = '<p class="text-muted">No energy data available.</p>';
+    document.getElementById('simulation-stats').innerHTML = '<p class="text-muted">No statistics available.</p>';
+    document.getElementById('recent-simulations-list').innerHTML = '<p class="text-muted">No recent simulations.</p>';
+}
+
+document.addEventListener('DOMContentLoaded', fetchDashboardAnalytics);
+</script>
+{% endblock %}

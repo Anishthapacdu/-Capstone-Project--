@@ -1,0 +1,216 @@
+{
+  "date": "20251009103042",
+  "energy_history": [
+    0,
+    9,
+    9,
+    9,
+    9,
+    9,
+    0,
+    9,
+    9,
+    10,
+    9,
+    9
+  ],
+  "device_counts": [
+    {
+      "device_type": "AC Upper House",
+      "device_index": 0,
+      "count": 1
+    },
+    {
+      "device_type": "Fridge",
+      "device_index": 0,
+      "count": 1
+    },
+    {
+      "device_type": "AC",
+      "device_index": 0,
+      "count": 1
+    },
+    {
+      "device_type": "AC",
+      "device_index": 1,
+      "count": 1
+    },
+    {
+      "device_type": "AC Upper House",
+      "device_index": 1,
+      "count": 1
+    },
+    {
+      "device_type": null,
+      "device_index": null,
+      "count": 2
+    },
+    {
+      "device_type": null,
+      "device_index": null,
+      "count": 1
+    },
+    {
+      "device_type": null,
+      "device_index": null,
+      "count": 2
+    }
+  ],
+  "total_energy_saved": 180,
+  "efficiency_percentage": 40.72,
+  "switching_events": [
+    {
+      "step": 1,
+      "devices_turned_off": [
+        "AC Upper House",
+        "Fridge Kitchen"
+      ],
+      "energy_saved": 40,
+      "peak_usage": 49,
+      "threshold": 12,
+      "time_mode": "day",
+      "hour": 10
+    },
+    {
+      "step": 2,
+      "devices_turned_off": [
+        "AC Upper House"
+      ],
+      "energy_saved": 30,
+      "peak_usage": 39,
+      "threshold": 12,
+      "time_mode": "day",
+      "hour": 10
+    },
+    {
+      "step": 3,
+      "devices_turned_off": [
+        "AC Upper House",
+        "Fridge Kitchen"
+      ],
+      "energy_saved": 40,
+      "peak_usage": 49,
+      "threshold": 12,
+      "time_mode": "day",
+      "hour": 10
+    },
+    {
+      "step": 4,
+      "devices_turned_off": [
+        "AC Upper House"
+      ],
+      "energy_saved": 30,
+      "peak_usage": 39,
+      "threshold": 12,
+      "time_mode": "day",
+      "hour": 10
+    },
+    {
+      "step": 5,
+      "devices_turned_off": [
+        "AC Upper House"
+      ],
+      "energy_saved": 30,
+      "peak_usage": 40,
+      "threshold": 12,
+      "time_mode": "day",
+      "hour": 10
+    },
+    {
+      "step": 6,
+      "devices_turned_off": [
+        "Fridge Kitchen"
+      ],
+      "energy_saved": 10,
+      "peak_usage": 19,
+      "threshold": 12,
+      "time_mode": "day",
+      "hour": 10
+    }
+  ],
+  "peak_usage_count": 6,
+  "smart_switching_enabled": true,
+  "energy_threshold": 12,
+  "time_mode": "both",
+  "simulation_steps": 12,
+  "devices_used": 5,
+  "max_energy_usage": 10,
+  "avg_energy_usage": 7.583333333333333,
+  "device_name_energy_map": {
+    "hello": 72,
+    "Fridge Kitchen": 40,
+    "AC Upper House": 150
+  },
+  "devices": [
+    {
+      "device_type": "AC Upper House",
+      "device_name": "hello",
+      "db_id": 7,
+      "energy_use": 9,
+      "active": false,
+      "total_energy": 27,
+      "priority": 1,
+      "essential": false,
+      "smart_turned_off": false,
+      "category": "General",
+      "probability": 0.5,
+      "time_preference": "day"
+    },
+    {
+      "device_type": "Fridge",
+      "device_name": "Fridge Kitchen",
+      "db_id": 6,
+      "energy_use": 10,
+      "active": false,
+      "total_energy": 40,
+      "priority": 3,
+      "essential": false,
+      "smart_turned_off": true,
+      "category": "General",
+      "probability": 0.5,
+      "time_preference": "both"
+    },
+    {
+      "device_type": "AC",
+      "device_name": "AC Upper House",
+      "db_id": 5,
+      "energy_use": 30,
+      "active": false,
+      "total_energy": 90,
+      "priority": 3,
+      "essential": false,
+      "smart_turned_off": true,
+      "category": "General",
+      "probability": 0.5,
+      "time_preference": "both"
+    },
+    {
+      "device_type": "AC",
+      "device_name": "AC Upper House",
+      "db_id": 5,
+      "energy_use": 30,
+      "active": false,
+      "total_energy": 60,
+      "priority": 3,
+      "essential": false,
+      "smart_turned_off": true,
+      "category": "General",
+      "probability": 0.5,
+      "time_preference": "both"
+    },
+    {
+      "device_type": "AC Upper House",
+      "device_name": "hello",
+      "db_id": 7,
+      "energy_use": 9,
+      "active": true,
+      "total_energy": 45,
+      "priority": 1,
+      "essential": false,
+      "smart_turned_off": false,
+      "category": "General",
+      "probability": 0.5,
+      "time_preference": "day"
+    }
+  ]
+}

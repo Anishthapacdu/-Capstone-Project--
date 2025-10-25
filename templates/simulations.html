@@ -1,0 +1,515 @@
+{% extends "base.html" %}
+{% block title %}Simulation List - Smart Home{% endblock %}
+{% set active_page = 'simulations' %}
+{% block content %}
+<h2 class="mt-4">Saved Simulations</h2>
+<div id="simulation-list"></div>
+
+<!-- Simulation Details Modal -->
+<div class="modal fade" id="simulationDetailsModal" tabindex="-1" aria-labelledby="simulationDetailsModalLabel"
+    aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="simulationDetailsModalLabel">Simulation Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="simulation-details">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div id="simulation-info">
+                            <!-- Basic simulation info -->
+                        </div>
+                        <div class="mt-3">
+                            <h6>Energy Consumption Over Time</h6>
+                            <canvas id="energyTimeChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <h6>Device Energy Distribution</h6>
+                            <canvas id="deviceEnergyPieChart" width="400" height="200"></canvas>
+                        </div>
+                        <div class="mt-3">
+                            <h6>Smart Switching Stats</h6>
+                            <div id="smart-switching-stats"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-4">
+                    <div class="col-12">
+                        <h6>Time-based Energy Usage</h6>
+                        <canvas id="timeBasedEnergyChart" width="800" height="300"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    function fetchSimulations() {
+        fetch('/api/simulations').then(r => r.json()).then(data => {
+            let html = '<table class="table table-bordered"><thead><tr><th>ID</th><th>Date</th><th>Devices</th><th>Actions</th></tr></thead><tbody>';
+            data.forEach(sim => {
+                // Format date as yy mm dd
+                let formattedDate = '';
+                if (sim.date) {
+                    const dateStr = sim.date.toString();
+                    if (dateStr.length >= 8) {
+                        const year = dateStr.substring(0, 4);
+                        const month = dateStr.substring(4, 6);
+                        const day = dateStr.substring(6, 8);
+                        formattedDate = `${year}/${month}/${day}`;
+                    } else {
+                        formattedDate = sim.date;
+                    }
+                }
+
+                html += `<tr>
+                <td>${sim.id}</td>
+                <td>${formattedDate}</td>
+                <td>${(sim.devices || []).map(d => d.device_name || d.name || 'Unknown Device').join(', ')}</td>
+                <td><button class='btn btn-sm btn-info' onclick='viewSimulation("${sim.id}")'>View Details</button></td>
+            </tr>`;
+            });
+            html += '</tbody></table>';
+            document.getElementById('simulation-list').innerHTML = html;
+        });
+    }
+    let simulationCharts = {};
+
+    function viewSimulation(id) {
+        fetch(`/api/simulations/${id}`).then(r => r.json()).then(data => {
+            displaySimulationInfo(data);
+            createEnergyTimeChart(data);
+            createDeviceEnergyPieChart(data);
+            createTimeBasedEnergyChart(data);
+            displaySmartSwitchingStats(data);
+
+            // Show the modal
+            const modal = new bootstrap.Modal(document.getElementById('simulationDetailsModal'));
+            modal.show();
+        }).catch(error => {
+            console.error('Error fetching simulation details:', error);
+            alert('Error loading simulation details');
+        });
+    }
+
+    function displaySimulationInfo(data) {
+        const energyHistory = data.energy_history || [];
+        const totalSteps = energyHistory.length;
+        const totalEnergyConsumed = energyHistory.reduce((sum, val) => sum + val, 0);
+        const avgEnergyPerStep = totalEnergyConsumed / Math.max(totalSteps, 1);
+        const maxEnergyUsage = Math.max(...energyHistory);
+        const energySaved = data.total_energy_saved || 0;
+        const efficiencyPercentage = data.efficiency_percentage || 0;
+
+        let html = `
+        <h4>Simulation #${data.id}</h4>
+        <div class="row">
+            <div class="col-md-6">
+                <p><strong>Date:</strong> ${formatSimulationDate(data.date)}</p>
+                <p><strong>Total Steps:</strong> ${totalSteps}</p>
+                <p><strong>Devices Used:</strong> ${(data.devices || []).length}</p>
+            </div>
+            <div class="col-md-6">
+                <p><strong>Total Energy Consumed:</strong> ${totalEnergyConsumed.toFixed(2)} kW</p>
+                <p><strong>Average Energy per Step:</strong> ${avgEnergyPerStep.toFixed(2)} kW</p>
+                <p><strong>Peak Energy Usage:</strong> ${maxEnergyUsage} kW</p>
+            </div>
+        </div>
+        <div class="row mt-2">
+            <div class="col-md-12">
+                <div class="alert alert-success">
+                    <strong>Energy Saved through Smart Switching:</strong> ${energySaved} kW 
+                    <span class="badge bg-success">${efficiencyPercentage}% Efficiency</span>
+                </div>
+            </div>
+        </div>
+    `;
+
+        if (data.devices && data.devices.length > 0) {
+            html += `<h6>Devices in Simulation:</h6><div class="row">`;
+            data.devices.forEach(device => {
+                const timePreferenceBadge = device.time_preference && device.time_preference !== 'both' ?
+                    `<span class="badge bg-secondary">${device.time_preference}</span>` : '';
+                const essentialBadge = device.essential ?
+                    `<span class="badge bg-info">Essential</span>` : '';
+
+                html += `
+                <div class="col-md-6 mb-2">
+                    <div class="card">
+                        <div class="card-body p-2">
+                            <h6 class="card-title">${device.device_name || device.name || 'Unknown Device'}</h6>
+                            <small class="text-muted">${device.device_type || 'Unknown Type'} - ${device.energy_use || 0} kW</small><br>
+                            <small>Priority: ${device.priority || 3}</small>
+                            ${timePreferenceBadge} ${essentialBadge}
+                        </div>
+                    </div>
+                </div>
+            `;
+            });
+            html += `</div>`;
+        }
+
+        document.getElementById('simulation-info').innerHTML = html;
+    }
+
+    function createEnergyTimeChart(data) {
+        // Destroy existing chart
+        if (simulationCharts.energyTime) {
+            simulationCharts.energyTime.destroy();
+        }
+
+        const ctx = document.getElementById('energyTimeChart').getContext('2d');
+        const energyHistory = data.energy_history || [];
+        const labels = Array.from({ length: energyHistory.length }, (_, i) => `Step ${i + 1}`);
+
+        simulationCharts.energyTime = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Energy Consumption (kW)',
+                    data: energyHistory,
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Energy (kW)'
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Simulation Steps'
+                        }
+                    }
+                },
+                plugins: {
+                    title: {
+                        display: true,
+                        text: 'Energy Consumption Timeline'
+                    }
+                }
+            }
+        });
+    }
+
+    function createDeviceEnergyPieChart(data) {
+        // Destroy existing chart
+        if (simulationCharts.devicePie) {
+            simulationCharts.devicePie.destroy();
+        }
+
+        const ctx = document.getElementById('deviceEnergyPieChart').getContext('2d');
+        const devices = data.devices || [];
+
+        // Calculate total energy consumption per device type
+        const deviceEnergyMap = {};
+        devices.forEach(device => {
+            const deviceType = device.device_type || device.device_name || device.name || 'Unknown Device';
+            const energyUse = device.energy_use || 0;
+            deviceEnergyMap[deviceType] = (deviceEnergyMap[deviceType] || 0) + energyUse;
+        });
+
+        const labels = Object.keys(deviceEnergyMap);
+        const dataValues = Object.values(deviceEnergyMap);
+        const colors = generateColors(labels.length);
+
+        simulationCharts.devicePie = new Chart(ctx, {
+            type: 'pie',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: dataValues,
+                    backgroundColor: colors,
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    title: {
+                        display: true,
+                        text: 'Energy Distribution by Device Type'
+                    },
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+    }
+
+    function createTimeBasedEnergyChart(data) {
+        // Destroy existing chart
+        if (simulationCharts.timeBased) {
+            simulationCharts.timeBased.destroy();
+        }
+
+        const ctx = document.getElementById('timeBasedEnergyChart').getContext('2d');
+        const energyHistory = data.energy_history || [];
+        const devices = data.devices || [];
+
+        // Simulate time-based data (assuming each step represents an hour)
+        const timeLabels = energyHistory.map((_, index) => {
+            const hour = (index % 24);
+            const period = hour < 12 ? 'AM' : 'PM';
+            const displayHour = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+            return `${displayHour}:00 ${period}`;
+        });
+
+        // Separate day and night energy usage
+        const dayEnergy = [];
+        const nightEnergy = [];
+
+        energyHistory.forEach((energy, index) => {
+            const hour = index % 24;
+            if (hour >= 6 && hour < 18) { // Day time: 6 AM to 6 PM
+                dayEnergy.push(energy);
+                nightEnergy.push(0);
+            } else { // Night time
+                dayEnergy.push(0);
+                nightEnergy.push(energy);
+            }
+        });
+
+        simulationCharts.timeBased = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: timeLabels,
+                datasets: [
+                    {
+                        label: 'Day Energy Usage',
+                        data: dayEnergy,
+                        backgroundColor: 'rgba(255, 206, 86, 0.8)',
+                        borderColor: 'rgba(255, 206, 86, 1)',
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Night Energy Usage',
+                        data: nightEnergy,
+                        backgroundColor: 'rgba(75, 192, 192, 0.8)',
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        borderWidth: 1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Time of Day'
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Energy Usage (kW)'
+                        }
+                    }
+                },
+                plugins: {
+                    title: {
+                        display: true,
+                        text: 'Day vs Night Energy Usage Pattern'
+                    }
+                }
+            }
+        });
+    }
+
+    function displaySmartSwitchingStats(data) {
+        const energySaved = data.total_energy_saved || 0;
+        const efficiencyPercentage = data.efficiency_percentage || 0;
+        const switchingEvents = data.switching_events || [];
+        const peakUsageCount = data.peak_usage_count || 0;
+
+        // Calculate total energy consumed
+        const energyHistory = data.energy_history || [];
+        const totalEnergyConsumed = energyHistory.reduce((sum, val) => sum + val, 0);
+        const totalEnergy = energySaved + totalEnergyConsumed;
+
+        let html = `
+        <div class="card">
+            <div class="card-body">
+                <h6 class="card-title">Smart Switching Performance</h6>
+                <div class="row">
+                    <div class="col-4">
+                        <div class="text-center">
+                            <h4 class="text-success">${energySaved}</h4>
+                            <small>kW Saved</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="text-center">
+                            <h4 class="text-danger">${totalEnergyConsumed.toFixed(2)}</h4>
+                            <small>kW Consumed</small>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="text-center">
+                            <h4 class="text-info">${efficiencyPercentage}%</h4>
+                            <small>Efficiency</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <div class="progress" style="height: 30px;">
+                            <div class="progress-bar bg-success" role="progressbar" 
+                                 style="width: ${(energySaved / totalEnergy * 100).toFixed(1)}%;" 
+                                 aria-valuenow="${energySaved}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="${totalEnergy}">
+                                Saved: ${energySaved} kW (${(energySaved / totalEnergy * 100).toFixed(1)}%)
+                            </div>
+                            <div class="progress-bar bg-danger" role="progressbar" 
+                                 style="width: ${(totalEnergyConsumed / totalEnergy * 100).toFixed(1)}%;" 
+                                 aria-valuenow="${totalEnergyConsumed}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="${totalEnergy}">
+                                Consumed: ${totalEnergyConsumed.toFixed(2)} kW (${(totalEnergyConsumed / totalEnergy * 100).toFixed(1)}%)
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-6">
+                        <div class="text-center">
+                            <h5 class="text-warning">${peakUsageCount}</h5>
+                            <small>Peak Usage Events</small>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-center">
+                            <h5 class="text-primary">${totalEnergy.toFixed(2)}</h5>
+                            <small>Total Energy (kW)</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+
+        if (switchingEvents.length > 0) {
+            html += `
+            <div class="mt-3">
+                <h6>Recent Switching Events:</h6>
+                <div class="list-group">
+        `;
+
+            switchingEvents.forEach((event, index) => {
+                // Get the consumed energy at this step from energy_history
+                const stepIndex = event.step - 1; // Convert 1-based to 0-based index
+                const energyConsumedAtStep = (stepIndex >= 0 && stepIndex < energyHistory.length)
+                    ? energyHistory[stepIndex]
+                    : 0;
+
+                // Calculate what would have been consumed without smart switching
+                const potentialConsumption = event.peak_usage || (energyConsumedAtStep + event.energy_saved);
+
+                html += `
+                <div class="list-group-item">
+                    <div class="d-flex w-100 justify-content-between align-items-start">
+                        <h6 class="mb-1">Step ${event.step}</h6>
+                        <div class="text-end">
+                            <span class="badge bg-success me-1">${event.energy_saved} kW Saved</span>
+                            <span class="badge bg-danger">${energyConsumedAtStep} kW Consumed</span>
+                        </div>
+                    </div>
+                    <p class="mb-1"><strong>Devices turned off:</strong> ${event.devices_turned_off.join(', ')}</p>
+                    <div class="row mt-2">
+                        <div class="col-6">
+                            <small class="text-muted">Peak usage: <strong>${event.peak_usage} kW</strong></small>
+                        </div>
+                        <div class="col-6 text-end">
+                            <small class="text-muted">Threshold: <strong>${event.threshold} kW</strong></small>
+                        </div>
+                    </div>
+                    <div class="progress mt-2" style="height: 20px;">
+                        <div class="progress-bar bg-success" style="width: ${(event.energy_saved / potentialConsumption * 100).toFixed(1)}%;" 
+                             title="Saved: ${event.energy_saved} kW">
+                            ${event.energy_saved} kW
+                        </div>
+                        <div class="progress-bar bg-danger" style="width: ${(energyConsumedAtStep / potentialConsumption * 100).toFixed(1)}%;" 
+                             title="Consumed: ${energyConsumedAtStep} kW">
+                            ${energyConsumedAtStep} kW
+                        </div>
+                    </div>
+                    ${event.time_mode ? `<small class="text-muted mt-1 d-block"><i class="bi bi-clock"></i> Time: ${event.time_mode} (${event.hour || 0}:00)</small>` : ''}
+                </div>
+            `;
+            });
+
+            html += `
+                </div>
+            </div>
+        `;
+        }
+
+        document.getElementById('smart-switching-stats').innerHTML = html;
+    }
+
+    function formatSimulationDate(dateStr) {
+        if (!dateStr) return 'Unknown';
+        const str = dateStr.toString();
+        if (str.length >= 8) {
+            const year = str.substring(0, 4);
+            const month = str.substring(4, 6);
+            const day = str.substring(6, 8);
+            const hour = str.length >= 10 ? str.substring(8, 10) : '00';
+            const minute = str.length >= 12 ? str.substring(10, 12) : '00';
+            return `${year}/${month}/${day} ${hour}:${minute}`;
+        }
+        return dateStr;
+    }
+
+    function generateColors(count) {
+        const colors = [
+            'rgba(255, 99, 132, 0.8)',
+            'rgba(54, 162, 235, 0.8)',
+            'rgba(255, 206, 86, 0.8)',
+            'rgba(75, 192, 192, 0.8)',
+            'rgba(153, 102, 255, 0.8)',
+            'rgba(255, 159, 64, 0.8)',
+            'rgba(199, 199, 199, 0.8)',
+            'rgba(83, 102, 255, 0.8)'
+        ];
+
+        const result = [];
+        for (let i = 0; i < count; i++) {
+            result.push(colors[i % colors.length]);
+        }
+        return result;
+    }
+
+    // Clean up charts when modal is hidden
+    document.getElementById('simulationDetailsModal').addEventListener('hidden.bs.modal', function () {
+        Object.values(simulationCharts).forEach(chart => {
+            if (chart) chart.destroy();
+        });
+        simulationCharts = {};
+    });
+    document.addEventListener('DOMContentLoaded', fetchSimulations);
+</script>
+{% endblock %}

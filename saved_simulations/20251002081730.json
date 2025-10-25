@@ -1,0 +1,1 @@
+{"date": "20251002081730", "energy_history": [1, 0, 0, 0, 1, 1, 1, 5, 0, 0, 0, 0], "device_counts": [{"id": 3, "count": 1}, {"id": 4, "count": 1}], "devices": [{"id": 3, "name": "Arkodev", "device_type": "Washing Machine", "energy_use": 35, "status": 1}, {"id": 4, "name": "Cosmetics Items", "device_type": "Light", "energy_use": 3, "status": 1}]}

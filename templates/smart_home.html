@@ -1,0 +1,268 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Home Simulation</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .device-card { margin-bottom: 1rem; }
+        .active { color: green; }
+        .inactive { color: red; }
+    </style>
+</head>
+<body>
+<div class="container mt-5">
+    <h1>Smart Home Simulation Dashboard</h1>
+    <form id="device-form" class="row g-3 mb-4">
+        <div class="col-md-3">
+            <label for="deviceCount" class="form-label">Device Count:</label>
+            <input type="range" min="1" max="16" value="4" id="deviceCount" class="form-range">
+            <span id="deviceCountValue">4</span>
+        </div>
+        <div class="col-md-3">
+            <label for="gridWidth" class="form-label">Grid Width:</label>
+            <input type="range" min="3" max="8" value="5" id="gridWidth" class="form-range">
+            <span id="gridWidthValue">5</span>
+        </div>
+        <div class="col-md-3">
+            <label for="gridHeight" class="form-label">Grid Height:</label>
+            <input type="range" min="3" max="8" value="5" id="gridHeight" class="form-range">
+            <span id="gridHeightValue">5</span>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+            <button type="submit" class="btn btn-success w-100">Apply</button>
+        </div>
+    </form>
+    <div class="row">
+        <div class="col-md-8">
+            <h4>Device Management</h4>
+            <div id="device-crud-section" class="mb-4">
+                <button id="add-device-btn" class="btn btn-outline-success mb-2">Add Device</button>
+                <div id="device-list"></div>
+            </div>
+            <h4>Device Status & Control</h4>
+            <div id="devices" class="row"></div>
+            <div>
+                <span id="total-energy"></span>
+            </div>
+            <div class="mt-2">
+                <button id="step-btn" class="btn btn-primary">Next Step</button>
+                <button id="reset-btn" class="btn btn-secondary ms-2">Reset</button>
+                <button id="auto-btn" class="btn btn-success ms-2">Start Auto</button>
+                <button id="stop-auto-btn" class="btn btn-danger ms-2" style="display:none;">Stop Auto</button>
+                <span id="auto-status" class="ms-3"></span>
+                <label for="auto-duration" class="ms-3">Auto Mode Duration (sec):</label>
+                <input type="number" id="auto-duration" min="1" value="10" style="width:80px;">
+            </div>
+            <canvas id="energyChart" width="600" height="200" class="mt-4"></canvas>
+            <h5 class="mt-4">Energy Consumption by Device</h5>
+            <canvas id="devicePieChart" width="400" height="200"></canvas>
+            <div id="energy-summary" class="mt-3"></div>
+            <div id="energy-saved-summary" class="alert alert-success mt-3"></div>
+        </div>
+        <div class="col-md-4">
+            <h4>Active Devices</h4>
+            <ul id="active-device-list" class="list-group mb-3"></ul>
+            <div class="alert alert-info" id="active-device-count"></div>
+        </div>
+    </div>
+</div>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+let autoMode = false;
+let autoInterval = null;
+function startAuto() {
+    $.post('/api/auto_start', {}, function() {
+        autoMode = true;
+        $('#auto-btn').hide();
+        $('#stop-auto-btn').show();
+        $('#auto-status').text('Auto mode running...');
+        autoInterval = setInterval(function() {
+            $.get('/api/state', render);
+        }, 1000);
+    });
+}
+function stopAuto() {
+    $.post('/api/auto_stop', {}, function() {
+        autoMode = false;
+        $('#auto-btn').show();
+        $('#stop-auto-btn').hide();
+        $('#auto-status').text('');
+        if (autoInterval) clearInterval(autoInterval);
+    });
+}
+let energyHistory = [];
+function render(data) {
+    let html = '';
+    let activeDevices = [];
+    data.devices.forEach(d => {
+        html += `<div class="col-md-3">
+            <div class="card device-card">
+                <div class="card-body">
+                    <h5>${d.device_type}</h5>
+                    <p>Status: <span class="${d.active ? 'active' : 'inactive'}">${d.active ? 'ON' : 'OFF'}</span></p>
+                    <p>Energy: ${d.energy_use}</p>
+                    <p>Total Consumed: ${d.total_energy}</p>
+                </div>
+            </div>
+        </div>`;
+        if (d.active) {
+            activeDevices.push(d.device_type);
+        }
+    });
+    $("#devices").html(html);
+    $("#total-energy").text("Total energy: " + data.total_energy);
+    energyHistory.push(data.total_energy);
+    updateChart();
+    updatePieChart(data.device_energy_map);
+    updateEnergySummary(data.device_energy_map, data.total_energy_consumed, data.energy_saved);
+    // Show active device list and count
+    let listHtml = '';
+    activeDevices.forEach(type => {
+        listHtml += `<li class="list-group-item">${type}</li>`;
+    });
+    $("#active-device-list").html(listHtml);
+    $("#active-device-count").text(`Active device count: ${activeDevices.length}`);
+}
+function updateChart() {
+    const ctx = document.getElementById('energyChart').getContext('2d');
+    if(window.energyChartInstance) window.energyChartInstance.destroy();
+    window.energyChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: energyHistory.map((_, i) => i+1),
+            datasets: [{ label: 'Total Energy', data: energyHistory, borderColor: 'blue', fill: false }]
+        },
+        options: {
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top',
+                    labels: {
+                        font: { size: 14 }
+                    }
+                },
+                title: {
+                    display: true,
+                    text: 'Total Energy Consumption Over Time',
+                    font: { size: 18 }
+                }
+            },
+            x: {
+                title: {
+                    display: true,
+                    text: 'Simulation Step',
+                    font: { size: 16 }
+                }
+            },
+            y: {
+                title: {
+                    display: true,
+                    text: 'Energy (kW)',
+                    font: { size: 16 }
+                },
+                beginAtZero: true
+            }
+        }
+    });
+}
+
+function updatePieChart(deviceEnergyMap) {
+    const ctx = document.getElementById('devicePieChart').getContext('2d');
+    if(window.devicePieChartInstance) window.devicePieChartInstance.destroy();
+    const labels = Object.keys(deviceEnergyMap);
+    const data = Object.values(deviceEnergyMap);
+    window.devicePieChartInstance = new Chart(ctx, {
+        type: 'pie',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Energy Consumed',
+                data: data,
+                backgroundColor: [
+                    '#007bff', '#28a745', '#ffc107', '#dc3545', '#6f42c1', '#20c997', '#fd7e14', '#17a2b8'
+                ],
+            }]
+        },
+        options: {
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'right',
+                },
+                title: {
+                    display: true,
+                    text: 'Energy Consumption by Device',
+                    font: { size: 16 }
+                }
+            }
+        }
+    });
+}
+
+function updateEnergySummary(deviceEnergyMap, totalEnergyConsumed, energySaved) {
+    let html = `<strong>Total Energy Consumed:</strong> ${totalEnergyConsumed}<br>`;
+    html += '<ul>';
+    for (const [device, energy] of Object.entries(deviceEnergyMap)) {
+        html += `<li>${device}: ${energy}</li>`;
+    }
+    html += '</ul>';
+    $('#energy-summary').html(html);
+    $('#energy-saved-summary').html(`<strong>Energy Saved by Smart Switching:</strong> ${energySaved}`);
+}
+function step() {
+    $.post('/api/step', {}, render);
+}
+function reset() {
+    energyHistory = [];
+    $.post('/api/reset', {}, render);
+}
+function configureDeviceParams() {
+    energyHistory = [];
+    const count = parseInt($('#deviceCount').val());
+    const gridWidth = parseInt($('#gridWidth').val());
+    const gridHeight = parseInt($('#gridHeight').val());
+    $.ajax({
+        url: '/api/configure',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ device_count: count, grid_width: gridWidth, grid_height: gridHeight }),
+        success: render
+    });
+}
+$(document).ready(function() {
+    $.get('/api/state', render);
+    $("#step-btn").click(function() {
+        if (!autoMode) step();
+    });
+    $("#reset-btn").click(function() {
+        stopAuto();
+        reset();
+    });
+    $('#auto-btn').click(function() {
+        startAuto();
+    });
+    $('#stop-auto-btn').click(function() {
+        stopAuto();
+    });
+    $('#deviceCount').on('input', function() {
+        $('#deviceCountValue').text($(this).val());
+    });
+    $('#gridWidth').on('input', function() {
+        $('#gridWidthValue').text($(this).val());
+    });
+    $('#gridHeight').on('input', function() {
+        $('#gridHeightValue').text($(this).val());
+    });
+    $("#device-form").submit(function(e) {
+        e.preventDefault();
+        stopAuto();
+        configureDeviceParams();
+    });
+});
+</script>
+</body>
+</html>
+    

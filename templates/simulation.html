@@ -1,0 +1,1163 @@
+{% extends "base.html" %}
+{% block title %}Simulation - Smart Home{% endblock %}
+{% set active_page = 'simulation' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mt-4 mb-3">
+    <h2 class="mb-0">
+        <i class="bi bi-lightning-charge-fill text-warning"></i> Simulation Control
+    </h2>
+    <div class="badge bg-primary fs-6">Live Simulation</div>
+</div>
+
+<div class="row">
+    <div class="col-lg-5">
+        <!-- Device Selection -->
+        <div class="card mb-3 shadow-sm">
+            <div class="card-header bg-primary text-white d-flex align-items-center">
+                <i class="bi bi-collection me-2"></i>
+                <h6 class="mb-0">Device Selection</h6>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label for="time-mode" class="form-label fw-bold">
+                        <i class="bi bi-clock-history me-1"></i> Time Mode
+                    </label>
+                    <select id="time-mode" class="form-select form-select-lg">
+                        <option value="both">🌍 Both Day & Night</option>
+                        <option value="day">☀️ Day Only</option>
+                        <option value="night">🌙 Night Only</option>
+                        <option value="auto">⚡ Auto (Real Time)</option>
+                    </select>
+                </div>
+                
+                <div class="mb-3">
+                    <div class="card bg-light border-0">
+                        <div class="card-body p-3">
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-clock me-2 text-primary"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Current Time</small>
+                                            <strong id="current-time" class="text-dark">--:--:--</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="d-flex align-items-center">
+                                        <i class="bi bi-sun me-2 text-warning"></i>
+                                        <div>
+                                            <small class="text-muted d-block">Period</small>
+                                            <span id="current-period" class="badge bg-warning">Day</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="d-grid mb-3">
+                    <button id="show-device-catalog-btn" class="btn btn-info btn-lg">
+                        <i class="bi bi-plus-circle me-2"></i> Select Devices from Database
+                    </button>
+                </div>
+                
+                <div id="selected-devices-summary" class="alert alert-secondary mb-0">
+                    <i class="bi bi-info-circle me-2"></i>
+                    <small>Click "Select Devices" to choose from your saved devices</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Smart Switching Configuration -->
+        <div class="card mb-3 shadow-sm">
+            <div class="card-header bg-success text-white d-flex align-items-center">
+                <i class="bi bi-toggles me-2"></i>
+                <h6 class="mb-0">Smart Switching Configuration</h6>
+            </div>
+            <div class="card-body">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="smart-switching-enabled" checked>
+                    <label class="form-check-label fw-bold" for="smart-switching-enabled">
+                        <i class="bi bi-lightning-charge me-1"></i> Enable Smart Switching
+                    </label>
+                </div>
+                
+                <div class="mb-0">
+                    <label for="energy-threshold" class="form-label fw-bold">
+                        <i class="bi bi-speedometer2 me-1"></i> Energy Threshold
+                    </label>
+                    <div class="input-group input-group-lg">
+                        <input type="number" id="energy-threshold" min="5" max="50" value="12" class="form-control">
+                        <span class="input-group-text">kW</span>
+                    </div>
+                    <small class="text-muted">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Devices will be turned off when usage exceeds this threshold
+                    </small>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Simulation Controls -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white d-flex align-items-center">
+                <i class="bi bi-gear-fill me-2"></i>
+                <h6 class="mb-0">Simulation Controls</h6>
+            </div>
+            <div class="card-body">
+                <!-- Primary Actions -->
+                <div class="d-grid gap-2 mb-3">
+                    <button id="configure-btn" class="btn btn-info btn-lg">
+                        <i class="bi bi-wrench me-2"></i> Configure Simulation
+                    </button>
+                    <div class="btn-group" role="group">
+                        <button id="step-btn" class="btn btn-primary">
+                            <i class="bi bi-skip-forward me-1"></i> Next Step
+                        </button>
+                        <button id="reset-btn" class="btn btn-secondary">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Auto Mode Section -->
+                <div class="border-top pt-3">
+                    <h6 class="mb-2">
+                        <i class="bi bi-play-circle me-1"></i> Auto Mode
+                    </h6>
+                    <div class="mb-3">
+                        <label for="auto-duration" class="form-label">
+                            <i class="bi bi-stopwatch me-1"></i> Duration (seconds)
+                        </label>
+                        <input type="number" id="auto-duration" min="1" value="10" class="form-control">
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button id="auto-btn" class="btn btn-success">
+                            <i class="bi bi-play-fill me-2"></i> Start Auto Mode
+                        </button>
+                        <button id="stop-auto-btn" class="btn btn-danger" style="display:none;">
+                            <i class="bi bi-stop-fill me-2"></i> Stop Auto Mode
+                        </button>
+                    </div>
+                    
+                    <div id="auto-status" class="alert alert-info mt-2 mb-0" style="display:none;">
+                        <i class="bi bi-hourglass-split me-2"></i>
+                        <span>Auto mode running...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <h4>Device Status & Control</h4>
+        <div id="devices" class="row"></div>
+        <div>
+            <span id="total-energy"></span>
+        </div>
+        
+        <!-- Smart Switching Info -->
+        <div class="mt-3 card">
+            <div class="card-header">
+                <h6>Smart Switching Status</h6>
+            </div>
+            <div class="card-body">
+                <div id="smart-switching-info">
+                    <!-- Smart switching info will be populated here -->
+                </div>
+                <div class="mt-3">
+                    <h6>Smart Switching Visualization</h6>
+                    <canvas id="smartSwitchingChart" height="150"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="mt-4">
+    <button id="save-sim-data-btn" class="btn btn-outline-primary">Save Simulation Data</button>
+    <div id="save-status" class="mt-2"></div>
+</div>
+<div class="mt-4">
+    <div class="row">
+        <div class="col-md-6">
+            <h6>Energy Consumption Timeline</h6>
+            <canvas id="energyChart" height="120"></canvas>
+        </div>
+        <div class="col-md-6">
+            <h6>Time-based Energy Usage (24-hour)</h6>
+            <canvas id="timeBasedChart" height="120"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Device Catalog Modal -->
+<div class="modal fade" id="deviceCatalogModal" tabindex="-1" aria-labelledby="deviceCatalogModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deviceCatalogModalLabel">Select Devices from Database</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-8">
+                        <div class="mb-3">
+                            <input type="text" id="device-search" class="form-control" placeholder="Search devices...">
+                        </div>
+                        <div class="mb-3">
+                            <small class="text-info">Devices are filtered based on the selected time mode above.</small>
+                        </div>
+                        <div id="device-categories">
+                            <!-- Device categories will be loaded here -->
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <h6>Selected Devices</h6>
+                        <div id="selected-devices-list" class="border rounded p-3" style="max-height: 400px; overflow-y: auto;">
+                            <div class="text-muted">No devices selected</div>
+                        </div>
+                        <div class="mt-3">
+                            <small class="text-muted">Total Devices: <span id="total-device-count">0</span></small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="apply-device-selection">Apply Selection</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+let energyChart = null;
+
+
+
+
+
+
+
+// Time management functions
+function updateCurrentTime() {
+    const now = new Date();
+    const timeString = now.toLocaleTimeString();
+    const hour = now.getHours();
+    
+    document.getElementById('current-time').textContent = timeString;
+    
+    // Determine if it's day or night
+    const isDayTime = hour >= 6 && hour < 18; // 6 AM to 6 PM is day
+    const periodElement = document.getElementById('current-period');
+    
+    if (isDayTime) {
+        periodElement.textContent = 'Day Time';
+        periodElement.className = 'badge bg-warning';
+    } else {
+        periodElement.textContent = 'Night Time';
+        periodElement.className = 'badge bg-info';
+    }
+    
+    return isDayTime ? 'day' : 'night';
+}
+
+function getCurrentTimeMode() {
+    const selectedMode = document.getElementById('time-mode').value;
+    if (selectedMode === 'auto') {
+        return updateCurrentTime();
+    }
+    return selectedMode;
+}
+
+function setupEnergyChart() {
+    const ctx = document.getElementById('energyChart').getContext('2d');
+    if (energyChart) {
+        energyChart.destroy();
+    }
+    energyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Total Energy',
+                data: [],
+                borderColor: 'rgba(54, 162, 235, 1)',
+                backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                fill: true,
+                tension: 0.2
+            }]
+        },
+        options: { 
+            responsive: true,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Energy Consumption Over Time'
+                }
+            }
+        }
+    });
+}
+
+function setupSmartSwitchingChart() {
+    const ctx = document.getElementById('smartSwitchingChart').getContext('2d');
+    if (smartSwitchingChart) {
+        smartSwitchingChart.destroy();
+    }
+    smartSwitchingChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Total Energy',
+                    data: [],
+                    backgroundColor: 'rgba(255, 99, 132, 0.6)',
+                    borderColor: 'rgba(255, 99, 132, 1)',
+                    borderWidth: 1
+                },
+                {
+                    label: 'Energy Threshold',
+                    data: [],
+                    type: 'line',
+                    borderColor: 'rgba(255, 206, 86, 1)',
+                    backgroundColor: 'rgba(255, 206, 86, 0.2)',
+                    borderWidth: 2,
+                    fill: false
+                },
+                {
+                    label: 'Energy Saved',
+                    data: [],
+                    backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    borderWidth: 1
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Energy (kW)'
+                    }
+                }
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Smart Switching Activity'
+                }
+            }
+        }
+    });
+}
+
+function setupTimeBasedChart() {
+    const ctx = document.getElementById('timeBasedChart').getContext('2d');
+    if (timeBasedChart) {
+        timeBasedChart.destroy();
+    }
+    
+    const hourLabels = Array.from({length: 24}, (_, i) => {
+        const hour = i;
+        const period = hour < 12 ? 'AM' : 'PM';
+        const displayHour = hour === 0 ? 12 : hour > 12 ? hour - 12 : hour;
+        return `${displayHour}${period}`;
+    });
+    
+    timeBasedChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: hourLabels,
+            datasets: [{
+                label: 'Energy Usage by Hour',
+                data: timeBasedEnergyData,
+                backgroundColor: function(context) {
+                    const hour = context.dataIndex;
+                    // Day hours (6 AM to 6 PM) are yellow, night hours are blue
+                    return hour >= 6 && hour < 18 ? 
+                        'rgba(255, 206, 86, 0.8)' : 'rgba(75, 192, 192, 0.8)';
+                },
+                borderColor: function(context) {
+                    const hour = context.dataIndex;
+                    return hour >= 6 && hour < 18 ? 
+                        'rgba(255, 206, 86, 1)' : 'rgba(75, 192, 192, 1)';
+                },
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Energy (kW)'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Hour of Day'
+                    }
+                }
+            },
+            plugins: {
+                title: {
+                    display: true,
+                    text: '24-Hour Energy Usage Pattern'
+                }
+            }
+        }
+    });
+}
+
+function updateEnergyChart() {
+    if (!energyChart) return;
+    energyChart.data.labels = Array.from({length: energyHistory.length}, (_, i) => `Step ${i + 1}`);
+    energyChart.data.datasets[0].data = energyHistory;
+    energyChart.update();
+}
+
+function updateSmartSwitchingChart(data) {
+    if (!smartSwitchingChart) return;
+    
+    const labels = Array.from({length: energyHistory.length}, (_, i) => `Step ${i + 1}`);
+    const threshold = data.energy_threshold || 12;
+    const thresholdData = Array(energyHistory.length).fill(threshold);
+    
+    // Calculate energy saved at each step
+    const energySavedData = [];
+    let cumulativeEnergySaved = 0;
+    
+    if (data.switching_events) {
+        const switchingMap = {};
+        data.switching_events.forEach(event => {
+            switchingMap[event.step - 1] = event.energy_saved || 0;
+        });
+        
+        for (let i = 0; i < energyHistory.length; i++) {
+            const stepSaved = switchingMap[i] || 0;
+            cumulativeEnergySaved += stepSaved;
+            energySavedData.push(stepSaved);
+        }
+    } else {
+        energySavedData.fill(0, 0, energyHistory.length);
+    }
+    
+    smartSwitchingChart.data.labels = labels;
+    smartSwitchingChart.data.datasets[0].data = energyHistory;
+    smartSwitchingChart.data.datasets[1].data = thresholdData;
+    smartSwitchingChart.data.datasets[2].data = energySavedData;
+    smartSwitchingChart.update();
+}
+
+function updateTimeBasedChart() {
+    if (!timeBasedChart) return;
+    
+    // Update the current hour's energy usage
+    const currentHour = new Date().getHours();
+    const currentEnergyUsage = energyHistory[energyHistory.length - 1] || 0;
+    
+    // Add to time-based data (simulate accumulating energy per hour)
+    timeBasedEnergyData[currentHour] += currentEnergyUsage;
+    
+    timeBasedChart.data.datasets[0].data = [...timeBasedEnergyData];
+    timeBasedChart.update();
+}
+
+
+
+function renderDevices(devices) {
+    let html = '';
+    
+    // Group devices by type and count them
+    const deviceTypeCount = {};
+    devices.forEach((d, index) => {
+        const statusClass = d.active ? 'text-success' : 'text-danger';
+        const statusText = d.active ? 'ON' : 'OFF';
+        const smartSwitchIndicator = d.smart_turned_off ? ' <span class="badge bg-warning">Smart OFF</span>' : '';
+        const essentialIndicator = d.essential ? ' <span class="badge bg-info">Essential</span>' : '';
+        const priorityText = d.priority ? `Priority: ${d.priority}` : '';
+        
+        // Count devices of this type
+        deviceTypeCount[d.device_type] = (deviceTypeCount[d.device_type] || 0) + 1;
+        const deviceIndex = deviceTypeCount[d.device_type] - 1;
+        
+        html += `<div class="col-md-6 mb-2">
+            <div class="card ${d.smart_turned_off ? 'border-warning' : ''}">
+                <div class="card-body">
+                    <h6>${d.device_type} #${deviceIndex + 1}${essentialIndicator}${smartSwitchIndicator}</h6>
+                    <p>Status: <span class="${statusClass}">${statusText}</span></p>
+                    <p>Energy: ${d.energy_use} kW | ${priorityText}</p>
+                    <div class="mb-2">
+                        <label>Device Count:</label>
+                        <input type="number" min="1" value="1" class="form-control device-count-input" data-device-type="${d.device_type}" data-device-index="${deviceIndex}" style="width:100px;display:inline-block;">
+                    </div>
+                    <button class="btn btn-sm btn-outline-${d.active ? 'danger' : 'success'}" onclick="toggleSimulationDevice('${d.device_type}', ${deviceIndex})" ${autoMode ? 'disabled' : ''}>${d.active ? 'Turn Off' : 'Turn On'}</button>
+                </div>
+            </div>
+        </div>`;
+    });
+    document.getElementById('devices').innerHTML = html;
+}
+
+function renderState(data) {
+    document.getElementById('total-energy').textContent = `Total energy: ${data.total_energy || 0} kW`;
+    energyHistory.push(data.total_energy || 0);
+    updateChart();
+    updateSmartSwitchingChart(data);
+    updateTimeBasedChart();
+    
+    // Render devices from simulation data
+    if (data.devices) {
+        renderDevices(data.devices);
+    } else {
+        // Fallback to fetch devices from DB if not in simulation data
+        fetch('/api/devices').then(r => r.json()).then(renderDevices).catch(() => {
+            document.getElementById('devices').innerHTML = '<div class="text-danger">Error loading devices.</div>';
+        });
+    }
+    
+    // Update smart switching info
+    updateSmartSwitchingInfo(data);
+}
+
+function updateSmartSwitchingInfo(data) {
+    const info = document.getElementById('smart-switching-info');
+    const currentTime = getCurrentTimeMode();
+    const currentPeriodBadge = currentTime === 'day' ? 
+        '<span class="badge bg-warning">Day Mode</span>' : 
+        '<span class="badge bg-info">Night Mode</span>';
+    
+    let html = `
+        <div class="row">
+            <div class="col-md-4">
+                <strong>Status:</strong> ${data.smart_switching ? '<span class="text-success">Enabled</span>' : '<span class="text-danger">Disabled</span>'}
+            </div>
+            <div class="col-md-4">
+                <strong>Threshold:</strong> ${data.energy_threshold || 12} kW
+            </div>
+            <div class="col-md-4">
+                <strong>Time Mode:</strong> ${currentPeriodBadge}
+            </div>
+        </div>
+        <div class="row mt-2">
+            <div class="col-md-3">
+                <div class="text-center">
+                    <h5 class="text-success mb-0">${data.total_energy_saved || 0}</h5>
+                    <small>kW Saved</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-center">
+                    <h5 class="text-info mb-0">${data.efficiency_percentage || 0}%</h5>
+                    <small>Efficiency</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-center">
+                    <h5 class="text-primary mb-0">${data.active_devices || 0}</h5>
+                    <small>Active</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="text-center">
+                    <h5 class="text-warning mb-0">${data.smart_switched_devices || 0}</h5>
+                    <small>Switched Off</small>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    if (data.switching_events && data.switching_events.length > 0) {
+        html += `
+            <div class="mt-3">
+                <h6>Recent Smart Switching Events:</h6>
+                <div class="alert alert-light p-2">
+        `;
+        data.switching_events.forEach(event => {
+            const eventTime = currentTime === 'day' ? '☀️' : '🌙';
+            html += `
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <small><strong>${eventTime} Step ${event.step}:</strong> ${event.devices_turned_off.join(', ')}</small>
+                    <span class="badge bg-success">${event.energy_saved} kW saved</span>
+                </div>
+            `;
+        });
+        html += `
+                </div>
+            </div>
+        `;
+    }
+    
+    // Add peak usage warning if current usage is high
+    const currentUsage = data.total_energy || 0;
+    const threshold = data.energy_threshold || 12;
+    if (currentUsage > threshold * 0.8) {
+        const warningLevel = currentUsage > threshold ? 'danger' : 'warning';
+        html += `
+            <div class="mt-2">
+                <div class="alert alert-${warningLevel} p-2">
+                    <small><strong>⚡ Energy Alert:</strong> Current usage (${currentUsage} kW) is ${currentUsage > threshold ? 'above' : 'approaching'} threshold (${threshold} kW)</small>
+                </div>
+            </div>
+        `;
+    }
+    
+    info.innerHTML = html;
+}
+
+function fetchState() {
+    fetch('/api/state').then(r => {
+        if (!r.ok) throw new Error('State fetch failed');
+        return r.json();
+    }).then(renderState).catch(() => {
+        document.getElementById('total-energy').textContent = 'Error loading simulation state.';
+    });
+}
+
+function step() {
+    if (autoMode) return;
+    fetch('/api/step', {method: 'POST'}).then(r => r.json()).then(renderState);
+}
+
+function reset() {
+    energyHistory = [];
+    stopAuto();
+    fetch('/api/reset', {method: 'POST'}).then(r => r.json()).then(renderState);
+}
+
+function startAuto() {
+    if (autoMode) return;
+    const duration = parseInt(document.getElementById('auto-duration').value) * 1000;
+    fetch('/api/auto_start', {method: 'POST'}).then(() => {
+        autoMode = true;
+        document.getElementById('auto-btn').style.display = 'none';
+        document.getElementById('stop-auto-btn').style.display = '';
+        document.getElementById('auto-status').textContent = 'Auto mode running...';
+        autoInterval = setInterval(fetchState, 1000);
+        autoTimeout = setTimeout(() => {
+            stopAuto();
+        }, duration);
+    });
+}
+
+function stopAuto() {
+    if (!autoMode) return;
+    fetch('/api/auto_stop', {method: 'POST'}).then(() => {
+        autoMode = false;
+        document.getElementById('auto-btn').style.display = '';
+        document.getElementById('stop-auto-btn').style.display = 'none';
+        document.getElementById('auto-status').textContent = '';
+        if (autoInterval) { clearInterval(autoInterval); autoInterval = null; }
+        if (autoTimeout) { clearTimeout(autoTimeout); autoTimeout = null; }
+        fetchState();
+    });
+}
+
+function toggleSimulationDevice(deviceType, deviceIndex) {
+    if (autoMode) {
+        alert('Cannot manually toggle devices during auto mode');
+        return;
+    }
+    
+    fetch('/api/toggle_device', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ 
+            device_type: deviceType,
+            device_index: deviceIndex
+        })
+    }).then(r => {
+        if (!r.ok) throw new Error('Device toggle failed');
+        return r.json();
+    }).then(response => {
+        if (response.success) {
+            console.log(response.message);
+            // Refresh the state to show updated device status
+            fetchState();
+        } else {
+            alert('Error: ' + (response.error || 'Unknown error'));
+        }
+    }).catch(error => {
+        console.error('Toggle error:', error);
+        alert('Error toggling device: ' + error.message);
+    });
+}
+
+function updateChart() {
+    if (!energyChart) return;
+    energyChart.data.labels = Array.from({length: energyHistory.length}, (_, i) => i + 1);
+    energyChart.data.datasets[0].data = energyHistory;
+    energyChart.update();
+}
+
+// Global variables
+let autoMode = false;
+let autoInterval = null;
+let autoTimeout = null;
+let energyHistory = [];
+let deviceCatalog = {};
+let deviceCategories = {};
+let selectedDevices = [];
+let smartSwitchingChart = null;
+let timeBasedChart = null;
+let currentTimeInterval = null;
+let timeBasedEnergyData = Array(24).fill(0); // 24-hour energy data
+let smartSwitchingData = [];
+
+// Device catalog functions
+function loadDeviceCatalog() {
+    const timeMode = document.getElementById('time-mode').value;
+    return Promise.all([
+        fetch(`/api/device_catalog?time=${timeMode}`).then(r => r.json()),
+        fetch(`/api/device_categories?time=${timeMode}`).then(r => r.json())
+    ]).then(([catalog, categories]) => {
+        deviceCatalog = catalog;
+        deviceCategories = categories;
+        return { catalog, categories };
+    });
+}
+
+function renderDeviceCategories() {
+    const container = document.getElementById('device-categories');
+    let html = '';
+    
+    if (Object.keys(deviceCategories).length === 0) {
+        html = '<div class="alert alert-info">No devices found. Please add some devices in the Device Management section first.</div>';
+        container.innerHTML = html;
+        return;
+    }
+    
+    Object.keys(deviceCategories).forEach(category => {
+        html += `
+            <div class="card mb-3">
+                <div class="card-header">
+                    <h6 class="mb-0">${category}</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+        `;
+        
+        deviceCategories[category].forEach(device => {
+            const isSelected = selectedDevices.some(d => d.id === device.id);
+            const selectedCount = isSelected ? selectedDevices.find(d => d.id === device.id).count : 0;
+            const timePreferenceBadge = device.time_preference !== 'both' ? 
+                `<span class="badge bg-secondary">${device.time_preference}</span>` : '';
+            
+            html += `
+                <div class="col-md-6 mb-3 device-item" data-device-id="${device.id}" data-device-name="${device.name}">
+                    <div class="border rounded p-2 ${isSelected ? 'border-primary bg-light' : ''}">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>${device.name}</strong>
+                                <br><small class="text-muted">${device.device_type}</small>
+                                <br><small class="text-muted">${device.energy} kW • Priority: ${device.priority}</small>
+                                ${device.essential ? '<br><span class="badge bg-info">Essential</span>' : ''}
+                                ${timePreferenceBadge}
+                            </div>
+                            <div class="text-end">
+                                <input type="number" min="0" max="10" value="${selectedCount}" 
+                                       class="form-control form-control-sm device-count-input" 
+                                       data-device-id="${device.id}"
+                                       data-device-name="${device.name}" 
+                                       style="width: 60px;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        
+        html += `
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+    
+    // Add event listeners for device count inputs
+    document.querySelectorAll('.device-count-input').forEach(input => {
+        input.addEventListener('change', function() {
+            const deviceId = parseInt(this.getAttribute('data-device-id'));
+            const deviceName = this.getAttribute('data-device-name');
+            const count = parseInt(this.value) || 0;
+            updateSelectedDevice(deviceId, deviceName, count);
+        });
+    });
+}
+
+function updateSelectedDevice(deviceId, deviceName, count) {
+    // Remove existing entry
+    selectedDevices = selectedDevices.filter(d => d.id !== deviceId);
+    
+    // Add new entry if count > 0
+    if (count > 0) {
+        const deviceInfo = Object.values(deviceCategories).flat().find(d => d.id === deviceId);
+        selectedDevices.push({
+            id: deviceId,
+            name: deviceName,
+            device_type: deviceInfo.device_type,
+            energy_use: deviceInfo.energy,
+            priority: deviceInfo.priority,
+            essential: deviceInfo.essential,
+            time_preference: deviceInfo.time_preference,
+            count: count
+        });
+    }
+    
+    updateSelectedDevicesDisplay();
+    updateDeviceItemHighlight(deviceId, count > 0);
+}
+
+function getCategoryForDevice(deviceName) {
+    for (const [category, devices] of Object.entries(deviceCategories)) {
+        if (devices.some(d => d.name === deviceName)) {
+            return category;
+        }
+    }
+    return 'General';
+}
+
+function updateSelectedDevicesDisplay() {
+    const container = document.getElementById('selected-devices-list');
+    const totalCount = document.getElementById('total-device-count');
+    
+    if (selectedDevices.length === 0) {
+        container.innerHTML = '<div class="text-muted">No devices selected</div>';
+        totalCount.textContent = '0';
+        return;
+    }
+    
+    let html = '';
+    let total = 0;
+    
+    selectedDevices.forEach(device => {
+        total += device.count;
+        const timePreferenceBadge = device.time_preference !== 'both' ? 
+            `<br><span class="badge bg-secondary">${device.time_preference}</span>` : '';
+        const essentialBadge = device.essential ? 
+            `<br><span class="badge bg-info">Essential</span>` : '';
+        
+        html += `
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div>
+                    <strong>${device.name}</strong>
+                    <br><small class="text-muted">${device.device_type}</small>
+                    <br><small class="text-muted">${device.energy_use} kW each • Priority: ${device.priority}</small>
+                    ${timePreferenceBadge}${essentialBadge}
+                </div>
+                <span class="badge bg-primary">${device.count}</span>
+            </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+    totalCount.textContent = total.toString();
+    
+    // Update summary
+    updateSelectedDevicesSummary();
+}
+
+function updateSelectedDevicesSummary() {
+    const summary = document.getElementById('selected-devices-summary');
+    if (selectedDevices.length === 0) {
+        summary.innerHTML = '<small class="text-muted">Click "Select Devices" to choose from your saved devices</small>';
+        return;
+    }
+    
+    const totalDevices = selectedDevices.reduce((sum, d) => sum + d.count, 0);
+    const totalEnergy = selectedDevices.reduce((sum, d) => sum + (d.count * d.energy_use), 0);
+    
+    summary.innerHTML = `
+        <small class="text-success">
+            ${totalDevices} devices selected (Max Energy: ${totalEnergy} kW)
+        </small>
+    `;
+}
+
+function updateDeviceItemHighlight(deviceId, isSelected) {
+    const deviceItem = document.querySelector(`[data-device-id="${deviceId}"]`);
+    if (deviceItem) {
+        const card = deviceItem.querySelector('.border');
+        if (isSelected) {
+            card.classList.add('border-primary', 'bg-light');
+        } else {
+            card.classList.remove('border-primary', 'bg-light');
+        }
+    }
+}
+
+function applyDeviceSelection() {
+    if (selectedDevices.length === 0) {
+        alert('Please select at least one device');
+        return;
+    }
+    
+    // Close modal
+    const modal = bootstrap.Modal.getInstance(document.getElementById('deviceCatalogModal'));
+    modal.hide();
+    
+    // Configure simulation with selected devices
+    configureWithSelectedDevices();
+}
+
+function configureWithSelectedDevices() {
+    energyHistory = [];
+    stopAuto();
+    
+    const smartSwitching = document.getElementById('smart-switching-enabled').checked;
+    const energyThreshold = parseInt(document.getElementById('energy-threshold').value) || 12;
+    const timeMode = document.getElementById('time-mode').value;
+    
+    console.log('Configuring simulation with selected devices:', selectedDevices);
+    
+    fetch('/api/configure', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ 
+            selected_devices: selectedDevices,
+            time_mode: timeMode,
+            grid_width: 5,
+            grid_height: 5,
+            smart_switching: smartSwitching,
+            energy_threshold: energyThreshold
+        })
+    }).then(r => {
+        if (!r.ok) throw new Error('Configuration failed');
+        return r.json();
+    }).then(data => {
+        console.log('Configuration successful:', data);
+        alert('Simulation configured successfully!');
+        renderState(data);
+    }).catch(error => {
+        console.error('Configuration error:', error);
+        alert('Failed to configure simulation: ' + error.message);
+    });
+}
+
+// Device search functionality
+function setupDeviceSearch() {
+    const searchInput = document.getElementById('device-search');
+    searchInput.addEventListener('input', function() {
+        const searchTerm = this.value.toLowerCase();
+        const deviceItems = document.querySelectorAll('.device-item');
+        
+        deviceItems.forEach(item => {
+            const deviceName = item.getAttribute('data-device-name').toLowerCase();
+            const deviceElement = item.querySelector('strong');
+            const deviceType = item.querySelector('small.text-muted');
+            
+            const nameMatch = deviceName.includes(searchTerm);
+            const typeMatch = deviceType && deviceType.textContent.toLowerCase().includes(searchTerm);
+            
+            if (nameMatch || typeMatch) {
+                item.style.display = '';
+            } else {
+                item.style.display = 'none';
+            }
+        });
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    fetchState();
+    setupEnergyChart();
+    setupSmartSwitchingChart();
+    setupTimeBasedChart();
+    
+    // Initialize current time display and update every second
+    updateCurrentTime();
+    currentTimeInterval = setInterval(updateCurrentTime, 1000);
+    
+    // Load device catalog when page loads
+    loadDeviceCatalog().then(() => {
+        console.log('Device catalog loaded');
+    }).catch(error => {
+        console.error('Failed to load device catalog:', error);
+    });
+    
+    // Add event listener for time mode changes
+    document.getElementById('time-mode').addEventListener('change', function() {
+        if (this.value === 'auto') {
+            // Start real-time updates
+            if (!currentTimeInterval) {
+                currentTimeInterval = setInterval(updateCurrentTime, 1000);
+            }
+        } else {
+            // Stop real-time updates
+            if (currentTimeInterval) {
+                clearInterval(currentTimeInterval);
+                currentTimeInterval = null;
+            }
+            // Update display based on selected mode
+            const periodElement = document.getElementById('current-period');
+            if (this.value === 'day') {
+                periodElement.textContent = 'Day Mode (Forced)';
+                periodElement.className = 'badge bg-warning';
+            } else if (this.value === 'night') {
+                periodElement.textContent = 'Night Mode (Forced)';
+                periodElement.className = 'badge bg-info';
+            } else {
+                periodElement.textContent = 'Both Day & Night';
+                periodElement.className = 'badge bg-secondary';
+            }
+        }
+        
+        // Clear current selection when time mode changes
+        selectedDevices = [];
+        updateSelectedDevicesSummary();
+    });
+});
+
+
+
+function configureDeviceParams() {
+    energyHistory = [];
+    stopAuto(); // Always stop auto when reconfiguring
+    
+    // Gather device counts from per-device inputs
+    const countInputs = document.querySelectorAll('.device-count-input');
+    if (countInputs.length === 0) {
+        alert('No devices available to configure. Please add some devices first.');
+        return;
+    }
+    
+    const deviceCounts = Array.from(countInputs).map(input => ({
+        device_type: input.getAttribute('data-device-type'),
+        count: parseInt(input.value) || 1
+    }));
+    
+    // Get smart switching configuration
+    const smartSwitching = document.getElementById('smart-switching-enabled').checked;
+    const energyThreshold = parseInt(document.getElementById('energy-threshold').value) || 12;
+    
+    console.log('Configuring simulation with:', { deviceCounts, smartSwitching, energyThreshold });
+    
+    // Use default grid size since we removed the grid inputs
+    const gridWidth = 5;
+    const gridHeight = 5;
+    
+    fetch('/api/configure', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ 
+            device_counts: deviceCounts, 
+            grid_width: gridWidth, 
+            grid_height: gridHeight,
+            smart_switching: smartSwitching,
+            energy_threshold: energyThreshold
+        })
+    }).then(r => {
+        if (!r.ok) throw new Error('Configuration failed');
+        return r.json();
+    }).then(data => {
+        console.log('Configuration successful:', data);
+        alert('Simulation configured successfully!');
+        renderState(data);
+    }).catch(error => {
+        console.error('Configuration error:', error);
+        alert('Failed to configure simulation: ' + error.message);
+    });
+}
+function startAuto() {
+    if (autoMode) return;
+    const duration = parseInt(document.getElementById('auto-duration').value) * 1000;
+    fetch('/api/auto_start', {method: 'POST'}).then(() => {
+        autoMode = true;
+        document.getElementById('auto-btn').style.display = 'none';
+        document.getElementById('stop-auto-btn').style.display = '';
+        const statusEl = document.getElementById('auto-status');
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<i class="bi bi-hourglass-split me-2"></i><span>Auto mode running...</span>';
+        autoInterval = setInterval(fetchState, 1000);
+        autoTimeout = setTimeout(() => {
+            stopAuto();
+        }, duration);
+    });
+}
+function stopAuto() {
+    if (!autoMode) return;
+    fetch('/api/auto_stop', {method: 'POST'}).then(() => {
+        autoMode = false;
+        document.getElementById('auto-btn').style.display = '';
+        document.getElementById('stop-auto-btn').style.display = 'none';
+        const statusEl = document.getElementById('auto-status');
+        statusEl.style.display = 'none';
+        statusEl.innerHTML = '';
+        if (autoInterval) { clearInterval(autoInterval); autoInterval = null; }
+        if (autoTimeout) { clearTimeout(autoTimeout); autoTimeout = null; }
+        fetchState(); // Ensure UI is up to date
+    });
+}
+
+// Event handlers
+document.getElementById('show-device-catalog-btn').onclick = function() {
+    loadDeviceCatalog().then(() => {
+        const modal = new bootstrap.Modal(document.getElementById('deviceCatalogModal'));
+        renderDeviceCategories();
+        setupDeviceSearch();
+        modal.show();
+    }).catch(error => {
+        console.error('Failed to load device catalog:', error);
+        alert('Failed to load devices. Please make sure you have added devices in the Device Management section.');
+    });
+};
+
+// Reload device catalog when time mode changes
+document.getElementById('time-mode').addEventListener('change', function() {
+    // Clear current selection when time mode changes
+    selectedDevices = [];
+    updateSelectedDevicesSummary();
+});
+
+document.getElementById('apply-device-selection').onclick = function() { applyDeviceSelection(); };
+document.getElementById('configure-btn').onclick = function() { configureDeviceParams(); };
+document.getElementById('step-btn').onclick = function() { step(); };
+document.getElementById('reset-btn').onclick = function() { reset(); };
+document.getElementById('auto-btn').onclick = function() { startAuto(); };
+document.getElementById('stop-auto-btn').onclick = function() { stopAuto(); };
+document.getElementById('save-sim-data-btn').onclick = function() {
+    // Gather device counts from inputs
+    const countInputs = document.querySelectorAll('.device-count-input');
+    const deviceCounts = Array.from(countInputs).map(input => ({
+        device_type: input.getAttribute('data-device-type'),
+        device_index: parseInt(input.getAttribute('data-device-index')),
+        count: parseInt(input.value)
+    }));
+    fetch('/api/save_simulation', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            energy_history: energyHistory,
+            device_counts: deviceCounts
+        })
+    }).then(r => r.json()).then(res => {
+        if (res.success) {
+            // Show success alert
+            alert('Simulation data saved successfully!');
+            document.getElementById('save-status').innerHTML = '<div class="alert alert-success">Simulation data saved successfully!</div>';
+        } else {
+            alert('Failed to save simulation data: ' + (res.error || 'Unknown error'));
+            document.getElementById('save-status').innerHTML = '<div class="alert alert-danger">Save failed: ' + (res.error || 'Unknown error') + '</div>';
+        }
+    }).catch(error => {
+        alert('Error saving simulation data');
+        document.getElementById('save-status').innerHTML = '<div class="alert alert-danger">Error saving simulation data</div>';
+    });
+};
+
+</script>
+{% endblock %}

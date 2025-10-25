@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Device Management - Smart Home{% endblock %}
+{% set active_page = 'devices' %}
+{% block content %}
+<h2 class="mt-4">Device Management</h2>
+<div class="mb-3">
+    <button id="add-device-btn" class="btn btn-success">Add Device</button>
+</div>
+<div id="device-list">
+    <!-- Device CRUD table will be rendered here -->
+</div>
+<!-- Modal for Add/Edit Device -->
+<div class="modal fade" id="deviceModal" tabindex="-1" aria-labelledby="deviceModalLabel" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <form id="device-form-modal">
+        <div class="modal-header">
+          <h5 class="modal-title" id="deviceModalLabel">Add/Edit Device</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label for="device-name" class="form-label">Device Name</label>
+            <input type="text" class="form-control" id="device-name" name="name" required>
+          </div>
+          <div class="mb-3">
+            <label for="device-type" class="form-label">Device Type</label>
+            <select class="form-select" id="device-type" name="device_type" required>
+              <!-- Options will be populated from device catalog -->
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="energy-use" class="form-label">Energy Use (kW)</label>
+            <input type="number" class="form-control" id="energy-use" name="energy_use" min="1" required>
+          </div>
+          <div class="mb-3">
+            <label for="time-preference" class="form-label">Time Preference</label>
+            <select class="form-select" id="time-preference" name="time_preference">
+              <option value="both">Both Day & Night</option>
+              <option value="day">Day Only</option>
+              <option value="night">Night Only</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="priority" class="form-label">Priority (1=Highest, 4=Lowest)</label>
+            <select class="form-select" id="priority" name="priority">
+              <option value="1">1 - Critical</option>
+              <option value="2">2 - High</option>
+              <option value="3" selected>3 - Medium</option>
+              <option value="4">4 - Low</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="essential" name="essential">
+              <label class="form-check-label" for="essential">
+                Essential Device (Cannot be turned off by smart switching)
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+let editingDeviceId = null;
+let deviceCatalog = {};
+
+function loadDeviceTypes() {
+    return fetch('/api/device_types').then(r => r.json()).then(deviceTypesInfo => {
+        deviceCatalog = deviceTypesInfo;
+        populateDeviceTypeSelect(Object.keys(deviceTypesInfo));
+        return deviceTypesInfo;
+    });
+}
+
+function populateDeviceTypeSelect(deviceTypes) {
+    const select = document.getElementById('device-type');
+    select.innerHTML = '';
+    
+    // Group devices by category from the catalog data
+    const categories = {};
+    deviceTypes.forEach(deviceType => {
+        const deviceInfo = deviceCatalog[deviceType];
+        const category = deviceInfo.category || 'General';
+        
+        if (!categories[category]) {
+            categories[category] = [];
+        }
+        categories[category].push({
+            type: deviceType,
+            energy: deviceInfo.energy
+        });
+    });
+    
+    // Add options grouped by category
+    Object.keys(categories).sort().forEach(category => {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = category;
+        
+        categories[category].sort((a, b) => a.type.localeCompare(b.type)).forEach(device => {
+            const option = document.createElement('option');
+            option.value = device.type;
+            option.textContent = `${device.type} (${device.energy} kW)`;
+            optgroup.appendChild(option);
+        });
+        
+        select.appendChild(optgroup);
+    });
+}
+
+function updateEnergyUseFromDeviceType() {
+    const deviceType = document.getElementById('device-type').value;
+    const energyInput = document.getElementById('energy-use');
+    const prioritySelect = document.getElementById('priority');
+    const essentialCheckbox = document.getElementById('essential');
+    
+    if (deviceType && deviceCatalog[deviceType]) {
+        const deviceInfo = deviceCatalog[deviceType];
+        energyInput.value = deviceInfo.energy;
+        prioritySelect.value = deviceInfo.priority;
+        essentialCheckbox.checked = deviceInfo.essential;
+    }
+}
+
+function fetchDevices() {
+    fetch('/api/devices').then(r => r.json()).then(devices => {
+        let html = `<table class='table table-bordered table-sm'><thead><tr><th>Name</th><th>Type</th><th>Energy (kW)</th><th>Time Pref.</th><th>Priority</th><th>Essential</th><th>Status</th><th>Actions</th></tr></thead><tbody>`;
+        devices.forEach(device => {
+            const timePreference = device.time_preference || 'both';
+            const priority = device.priority || 3;
+            const essential = device.essential ? 'Yes' : 'No';
+            const essentialBadge = device.essential ? '<span class="badge bg-info">Essential</span>' : '';
+            
+            html += `<tr>
+                <td>${device.name}</td>
+                <td>${device.device_type}</td>
+                <td>${device.energy_use}</td>
+                <td><small>${timePreference}</small></td>
+                <td>${priority}</td>
+                <td>${essential} ${essentialBadge}</td>
+                <td><span class="badge ${device.status ? 'bg-success' : 'bg-secondary'}">${device.status ? 'ON' : 'OFF'}</span></td>
+                <td>
+                    <button class='btn btn-sm btn-primary me-1' onclick='editDevice(${device.id})'>Edit</button>
+                    <button class='btn btn-sm btn-danger' onclick='deleteDevice(${device.id})'>Delete</button>
+                </td>
+            </tr>`;
+        });
+        html += '</tbody></table>';
+        document.getElementById('device-list').innerHTML = html;
+    });
+}
+function editDevice(id) {
+    editingDeviceId = id;
+    fetch(`/api/devices`).then(r => r.json()).then(devices => {
+        const device = devices.find(d => d.id === id);
+        if (device) {
+            document.getElementById('device-name').value = device.name;
+            document.getElementById('device-type').value = device.device_type;
+            document.getElementById('energy-use').value = device.energy_use;
+            document.getElementById('time-preference').value = device.time_preference || 'both';
+            document.getElementById('priority').value = device.priority || 3;
+            document.getElementById('essential').checked = Boolean(device.essential);
+            const modal = new bootstrap.Modal(document.getElementById('deviceModal'));
+            modal.show();
+        }
+    });
+}
+function deleteDevice(id) {
+    if (confirm('Delete this device?')) {
+        fetch(`/api/devices/${id}`, {method: 'DELETE'}).then(r => r.json()).then(res => {
+            fetchDevices();
+        });
+    }
+}
+document.getElementById('add-device-btn').onclick = function() {
+    editingDeviceId = null;
+    document.getElementById('device-form-modal').reset();
+    const modal = new bootstrap.Modal(document.getElementById('deviceModal'));
+    modal.show();
+};
+document.getElementById('device-form-modal').onsubmit = function(e) {
+    e.preventDefault();
+    const data = {
+        name: document.getElementById('device-name').value,
+        device_type: document.getElementById('device-type').value,
+        energy_use: parseInt(document.getElementById('energy-use').value),
+        time_preference: document.getElementById('time-preference').value,
+        priority: parseInt(document.getElementById('priority').value),
+        essential: document.getElementById('essential').checked ? 1 : 0
+    };
+    let url = '/api/devices';
+    let method = 'POST';
+    if (editingDeviceId) {
+        url = `/api/devices/${editingDeviceId}`;
+        method = 'PUT';
+        // Preserve status if not changed in modal (status is not editable in modal)
+        fetch(`/api/devices`).then(r => r.json()).then(devices => {
+            const device = devices.find(d => d.id === editingDeviceId);
+            if (device && 'status' in device) {
+                data.status = device.status;
+            }
+            fetch(url, {
+                method: method,
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(data)
+            }).then(r => r.json()).then(res => {
+                fetchDevices();
+                bootstrap.Modal.getInstance(document.getElementById('deviceModal')).hide();
+            });
+        });
+        return;
+    }
+    fetch(url, {
+        method: method,
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    }).then(r => r.json()).then(res => {
+        fetchDevices();
+        bootstrap.Modal.getInstance(document.getElementById('deviceModal')).hide();
+    });
+};
+// Add event listener for device type change
+document.getElementById('device-type').addEventListener('change', updateEnergyUseFromDeviceType);
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadDeviceTypes().then(() => {
+        fetchDevices();
+    }).catch(error => {
+        console.error('Failed to load device types:', error);
+        // Fallback to show devices without type dropdown
+        fetchDevices();
+    });
+});
+</script>
+{% endblock %}
